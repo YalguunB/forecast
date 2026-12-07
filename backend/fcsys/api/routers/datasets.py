@@ -303,7 +303,7 @@ def list_issues(vid: int, severity: str | None = None, rule_id: str | None = Non
 
 
 class IssueDecision(BaseModel):
-    action: str = Field(pattern="^(accepted|corrected|excluded)$")
+    action: str = Field(pattern="^(accepted|corrected|excluded|rejected)$")
     reason: str = Field(min_length=3)
     corrected_value: str | None = None
 
@@ -324,6 +324,10 @@ def decide_issue(issue_id: int, body: IssueDecision, conn=Depends(get_conn, scop
     if not it:
         raise not_found("Чанарын асуудал", issue_id)
     _assert_version_editable(conn, it["dataset_version_id"])
+    if it["rule_id"] == "DQ-12" and body.action not in ("accepted", "rejected"):
+        raise ApiError(422, "stockout_decision", "Нөөц дууссан эсэхийг «Тийм» эсвэл «Үгүй» гэж шийднэ үү")
+    if body.action == "rejected" and it["rule_id"] != "DQ-12":
+        raise ApiError(422, "not_rejectable", "«Үгүй» нь зөвхөн тооцоолсон нөөц тасалдалд хамаарна")
     if body.action == "corrected":
         if it["rule_id"] not in ("DQ-01", "DQ-02") or it["source_row"] is None:
             raise ApiError(422, "not_correctable", "Зөвхөн хэмжээ, огноог засах боломжтой")
@@ -345,8 +349,8 @@ def decide_issue(issue_id: int, body: IssueDecision, conn=Depends(get_conn, scop
 
 
 class BulkDecision(BaseModel):
-    rule_id: str = Field(pattern=r"^DQ-(0[1-9]|1[01])$")
-    action: str = Field(pattern="^(accepted|excluded)$")
+    rule_id: str = Field(pattern=r"^DQ-(0[1-9]|1[0-2])$")
+    action: str = Field(pattern="^(accepted|excluded|rejected)$")
     reason: str = Field(min_length=3)
 
 
@@ -355,6 +359,9 @@ def decide_bulk(vid: int, body: BulkDecision, conn=Depends(get_conn, scope="func
     """Нэг дүрмийн бүх нээлттэй асуудлыг нэг шалтгаанаар шийдэх. «excluded» нь зөвхөн мөртэй асуудалд."""
     _version(conn, vid)
     _assert_version_editable(conn, vid)
+    if (body.rule_id == "DQ-12") != (body.action == "rejected") and body.action != "accepted":
+        raise ApiError(422, "stockout_decision",
+                       "«Үгүй» нь зөвхөн тооцоолсон тасалдалд; тасалдлыг «Тийм» эсвэл «Үгүй» гэж л шийднэ")
     rows = conn.execute(
         "UPDATE curated.data_quality_issue SET action=%s, reason=%s, resolved_by=%s, resolved_at=now() "
         "WHERE dataset_version_id=%s AND rule_id=%s AND action='open' "

@@ -1,4 +1,4 @@
-"""validate — өгөгдлийн чанарын дүрэм DQ-01–DQ-11 (Хүснэгт 3.9, FR-D4–D6, D10).
+"""validate — өгөгдлийн чанарын дүрэм DQ-01–DQ-12 (Хүснэгт 3.9, FR-D4–D6, D10).
 
 Дүрэм бүр асуудлын жагсаалт буцаана; мөрийг устгахгүй, утгыг дарж бичихгүй.
 «Блоклох» асуудал нээлттэй байхад хувилбар таамаглалд ашиглагдахгүй.
@@ -17,6 +17,7 @@ DAY_LABELS = {"open_no_sale": "нээлттэй", "stockout": "нөөцгүй", 
 MIN_SERIES_DAYS = 330          # DQ-09, §2.5.5
 QUARANTINE_BLOCK_SHARE = 0.01  # DQ-02: карантины хувь үүнээс их бол блоклоно
 MAX_ROW_ISSUES_PER_RULE = 500  # нэг дүрмээр мөр бүрийн асуудлыг хязгаарлах (нэгтгэсэн мөр нэмэгдэнэ)
+MAX_STOCKOUT_ISSUES = 2000     # DQ-12: менежерт батлуулах тасалдлын дээд тоо (үлдсэнийг системийн тооцоогоор)
 
 
 @dataclass
@@ -145,11 +146,29 @@ def validate_transactions(tx: pd.DataFrame, today: dt.date, unit_conversions: li
     return res
 
 
+def stockout_runs(g: pd.DataFrame) -> list[tuple[pd.Timestamp, pd.Timestamp, int]]:
+    """Нэг цувааны дараалсан «stockout_est» өдрүүд: (эхлэл, төгсгөл, хоног). g нь day-ээр эрэмбэлсэн."""
+    est = (g["day_state"] == "stockout_est").to_numpy()
+    days = g["day"].to_numpy()
+    runs, i, n = [], 0, len(est)
+    while i < n:
+        if not est[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and est[j]:
+            j += 1
+        runs.append((pd.Timestamp(days[i]), pd.Timestamp(days[j - 1]), j - i))
+        i = j
+    return runs
+
+
 def series_level_checks(daily: pd.DataFrame) -> list[Issue]:
-    """Өдрийн цуваа байгуулсны дараах шалгалт: DQ-06, DQ-07, DQ-08, DQ-09.
+    """Өдрийн цуваа байгуулсны дараах шалгалт: DQ-06, DQ-07, DQ-08, DQ-09, DQ-12.
     daily: product_id, branch_id, day, sales_qty, day_state."""
     issues: list[Issue] = []
     spans = {}
+    n_stockout = n_stockout_total = 0
     for (pid, bid), g in daily.groupby(["product_id", "branch_id"], sort=True):
         g = g.sort_values("day")
         n_days = len(g)
@@ -163,6 +182,16 @@ def series_level_checks(daily: pd.DataFrame) -> list[Issue]:
                                 "Борлуулалтгүй өдөр: "
                                 + ", ".join(f"{DAY_LABELS.get(k, k)} {v}" for k, v in sorted(counts.items())),
                                 pid, bid, original_value=str(len(no_txn))))
+        # DQ-12 — тооцоолсон нөөц тасалдал: систем санал болгоно, менежер батална (тийм / үгүй)
+        for start, end, k in stockout_runs(g):
+            n_stockout_total += 1
+            if n_stockout >= MAX_STOCKOUT_ISSUES:
+                continue
+            n_stockout += 1
+            issues.append(Issue("DQ-12", "warning",
+                                f"{k} хоног дараалан зарагдаагүй ({start.date()} – {end.date()}): нөөц дууссан бололтой. "
+                                "Тийм бол батална уу; бараа байсан ч эрэлт байгаагүй бол «Үгүй» гэнэ үү",
+                                pid, bid, start.date(), original_value=f"{start.date()}/{end.date()}"))
         # DQ-09 — цуваа богино
         if n_days < MIN_SERIES_DAYS:
             issues.append(Issue("DQ-09", "warning",
@@ -179,6 +208,10 @@ def series_level_checks(daily: pd.DataFrame) -> list[Issue]:
                                         f"Ердийнхөөс хэт өндөр (ихэвчлэн {med:g})",
                                         pid, bid, r.day, original_value=f"{r.sales_qty:g}"))
 
+    if n_stockout_total > n_stockout:
+        issues.append(Issue("DQ-12", "info",
+                            f"Тооцоолсон тасалдал нийт {n_stockout_total}; эхний {n_stockout}-г батлуулахаар жагсаав, "
+                            "үлдсэнийг системийн тооцоогоор ашиглана"))
     # DQ-07 — бүтээгдэхүүний код солигдсон сэжиг: нэг салбарт нэг цуваа дуусч,
     # 14 хоногийн дотор шинэ цуваа ижил түвшнээр эхэлсэн
     if daily.empty:

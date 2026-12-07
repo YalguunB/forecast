@@ -47,9 +47,12 @@ def convert_units(tx: pd.DataFrame, conversions: list[dict] | None) -> pd.DataFr
 
 def build_daily(tx: pd.DataFrame, date_max: pd.Timestamp,
                 calendar: pd.DataFrame | None = None,
-                inventory: pd.DataFrame | None = None) -> pd.DataFrame:
+                inventory: pd.DataFrame | None = None,
+                not_stockout: dict | None = None) -> pd.DataFrame:
     """tx: цэвэр мөрүүд (карантингүй). Буцаах багана: product_id, branch_id, unit, day,
-    sales_qty, returns_qty, sales_amount, day_state."""
+    sales_qty, returns_qty, sales_amount, day_state.
+    not_stockout: {(product_id, branch_id): [(эхлэл, төгсгөл), ...]} — менежер «нөөц дуусаагүй» гэж
+    үгүйсгэсэн тооцоолсон тасалдал (DQ-12 rejected). Эдгээр өдрийг stockout_est гэж тэмдэглэхгүй."""
     if tx.empty:
         return pd.DataFrame(columns=["product_id", "branch_id", "unit", "day", "sales_qty",
                                      "returns_qty", "sales_amount", "day_state"])
@@ -119,7 +122,12 @@ def build_daily(tx: pd.DataFrame, date_max: pd.Timestamp,
             closed = pd.notna(is_open) & (is_open == False)  # noqa: E712
             state[no_sale & closed] = "closed"
             # салбар нээлттэй гэж батлагдсан ч бүх бүтээгдэхүүн гүйлгээгүй → бүртгэл дутуу хэвээр
-        estimate_stockouts(state, net.values)
+        keep = None
+        if not_stockout and (pid, bid) in not_stockout:
+            keep = np.zeros(len(f), dtype=bool)
+            for a, b in not_stockout[(pid, bid)]:
+                keep |= ((f["day"] >= pd.Timestamp(a)) & (f["day"] <= pd.Timestamp(b))).to_numpy()
+        estimate_stockouts(state, net.values, keep)
         f["day_state"] = state
         f["product_id"] = pid
         f["branch_id"] = bid
@@ -129,10 +137,11 @@ def build_daily(tx: pd.DataFrame, date_max: pd.Timestamp,
     return pd.concat(frames, ignore_index=True)
 
 
-def estimate_stockouts(state: np.ndarray, qty: np.ndarray) -> None:
+def estimate_stockouts(state: np.ndarray, qty: np.ndarray, keep: np.ndarray | None = None) -> None:
     """«Тодорхойгүй» (нөөцийн мэдээлэлгүй, борлуулалтгүй) өдрүүдийн дараалсан хэсгийг шалгаж, бараа ердийн
     хурдаараа зарагддаг байхад ийм урт тасалдал санамсаргүй гарах магадлал EST_P-ээс бага бол
-    «stockout_est» болгоно. state-ийг шууд өөрчилнө."""
+    «stockout_est» болгоно. keep[i] = True өдрийг агуулсан хэсгийг менежер үгүйсгэсэн тул тэмдэглэхгүй.
+    state-ийг шууд өөрчилнө."""
     thresh = np.log(1 / EST_P)
     n, i = len(state), 0
     while i < n:
@@ -150,7 +159,7 @@ def estimate_stockouts(state: np.ndarray, qty: np.ndarray) -> None:
             # ширхэгтэй бол (онлайн дэлгүүр) 0 өдөр ердийн зүйл — ширхгээр тооцоход хуурамч тасалдал олон гардаг.
             zeros = int(((win == "unknown") | (win == "open_no_sale")).sum())
             p0 = (zeros + 1) / (int(obs.sum()) + 2)
-            if (j - i) * np.log(1 / p0) >= thresh:
+            if (j - i) * np.log(1 / p0) >= thresh and not (keep is not None and keep[i:j].any()):
                 state[i:j] = "stockout_est"
                 # Тасалдлын өмнөх өдөр бараа өдөртөө дууссан байх магадлалтай: борлуулалт нь эрэлтийн доод хязгаар
                 if i > 0 and state[i - 1] == "sold":

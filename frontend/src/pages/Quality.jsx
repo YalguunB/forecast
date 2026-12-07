@@ -112,18 +112,22 @@ function BulkDecide({ vid, items, onDone }) {
   const [msg, setMsg] = useState(null);
   if (!rules.length) return null;
   const r = rule || rules[0];
+  const stock = r === "DQ-12";
   return (
     <div className="row" style={{ marginBottom: "1rem", alignItems: "flex-end" }}>
       <div><label htmlFor="br">Ижил асуудлыг нэг дор шийдэх</label>
         <select id="br" value={r} onChange={(e) => setRule(e.target.value)}>{rules.map((x) => <option key={x} value={x}>{RULE_PLAIN[x] || x}</option>)}</select></div>
       <div><label htmlFor="ba">Шийдвэр</label>
-        <select id="ba" value={action} onChange={(e) => setAction(e.target.value)}>
-          <option value="accepted">Зөвшөөрөх</option><option value="excluded">Мөрүүдийг хасах</option>
+        <select id="ba" value={stock && action === "excluded" ? "accepted" : action} onChange={(e) => setAction(e.target.value)}>
+          {stock
+            ? <><option value="accepted">Тийм, нөөц дууссан</option><option value="rejected">Үгүй, эрэлт байгаагүй</option></>
+            : <><option value="accepted">Зөвшөөрөх</option><option value="excluded">Мөрүүдийг хасах</option></>}
         </select></div>
       <div className="grow"><label htmlFor="bs">Шалтгаан</label>
         <input id="bs" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Жишээ: нэгж зөв байна" /></div>
       <button disabled={reason.trim().length < 3} onClick={async () => {
-        const res = await api.post(`/dataset-versions/${vid}/issues/bulk`, { rule_id: r, action, reason });
+        const act = stock ? (action === "rejected" ? "rejected" : "accepted") : (action === "rejected" ? "accepted" : action);
+        const res = await api.post(`/dataset-versions/${vid}/issues/bulk`, { rule_id: r, action: act, reason });
         setMsg(`${res.updated} асуудал шийдэгдлээ. «Засварыг хэрэгжүүлэх» дарна уу.`); setReason(""); onDone();
       }}>Бүгдийг шийдэх</button>
       {msg && <div className="small muted" style={{ flexBasis: "100%" }}>{msg}</div>}
@@ -157,6 +161,7 @@ function IssueTable({ items, total, onChange }) {
 }
 
 function Decide({ issue, onDone }) {
+  const stock = issue.rule_id === "DQ-12";
   const [action, setAction] = useState(issue.source_row ? "excluded" : "accepted");
   const [reason, setReason] = useState("");
   const [value, setValue] = useState("");
@@ -165,9 +170,11 @@ function Decide({ issue, onDone }) {
   return (
     <div style={{ minWidth: 240 }}>
       <select value={action} onChange={(e) => setAction(e.target.value)} aria-label="Шийдвэр">
-        <option value="accepted">Зөвшөөрөх</option>
-        {issue.source_row && <option value="excluded">Мөрийг хасах</option>}
-        {correctable && <option value="corrected">Утгыг засах</option>}
+        {stock
+          ? <><option value="accepted">Тийм, нөөц дууссан</option><option value="rejected">Үгүй, эрэлт байгаагүй</option></>
+          : <><option value="accepted">Зөвшөөрөх</option>
+            {issue.source_row && <option value="excluded">Мөрийг хасах</option>}
+            {correctable && <option value="corrected">Утгыг засах</option>}</>}
       </select>
       {action === "corrected" && <input placeholder={issue.rule_id === "DQ-01" ? "Зөв тоо" : "2024-01-31"} value={value} onChange={(e) => setValue(e.target.value)} style={{ marginTop: 4 }} />}
       <input placeholder="Шалтгаан" value={reason} onChange={(e) => setReason(e.target.value)} style={{ marginTop: 4 }} />

@@ -36,7 +36,7 @@ export const JOB_STATUS = { queued: "Дараалалд", running: "Ажилла
 export const JOB_TYPE = { import: "Файл оруулах", regrid: "Засвар хэрэгжүүлэх", validate: "Аргуудыг турших", test: "Таамаглал гаргах" };
 export const SEVERITY = { blocking: "Заавал засах", warning: "Анхааруулга", info: "Мэдээлэл" };
 export const SEVERITY_NOTE = { blocking: "Засвар шаардлагатай", warning: "Шийдвэрлэх", info: "Зөвхөн мэдээлэл" };
-export const ACTIONS = { open: "Шийдээгүй", accepted: "Зөвшөөрсөн", corrected: "Зассан", excluded: "Хассан" };
+export const ACTIONS = { open: "Шийдээгүй", accepted: "Зөвшөөрсөн", corrected: "Зассан", excluded: "Хассан", rejected: "Нөөц дуусаагүй" };
 // Менежерт харагдах аргын нэр — энгийн монголоор (техник нэр MODEL_PLAIN[m].short-д)
 export const MODEL_LABELS = { ma: "3 сарын дундаж", naive: "Өнгөрсөн сар", snaive: "Өмнөх өгөгдлийн мөн сар", ets: "Чиг хандлага, улирал", sarima: "Улирлын загвар", croston: "Тэгшитгэсэн дундаж (Croston)", sba: "Тэгшитгэсэн дундаж (SBA)", combo: "Хосолсон арга" };
 // "ets {\"trend\": \"add\"}" хэлбэрийн шошгоос энгийн нэр
@@ -118,6 +118,7 @@ export const RULE_SYSTEM_DID = {
   "DQ-09": "Тусад нь харуулна",
   "DQ-10": "Таамаглалд ашиглахгүй",
   "DQ-11": "Борлуулалтад тооцоогүй",
+  "DQ-12": "Эрэлтээс түр хассан, таны баталгааг хүлээж байна",
 };
 export const RULE_PLAIN = {
   "DQ-01": "Хоосон эсвэл буруу хэмжээ",
@@ -131,6 +132,7 @@ export const RULE_PLAIN = {
   "DQ-09": "Түүх богино",
   "DQ-10": "Үнийн огноо зөрүүтэй",
   "DQ-11": "Цуцлагдсан, буцаагдсан захиалга",
+  "DQ-12": "Нөөц дууссан бололтой",
 };
 
 // Сарын WAPE-ээс ойлгомжтой үнэлгээ; суурь аргатай харьцуулалт өгвөл түүнийг ч тооцно

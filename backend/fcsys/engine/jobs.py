@@ -26,7 +26,7 @@ from .monthly import add_months, last_complete_month, monthly_target
 from .models import FitContext, make_model, run_series
 from .profile import profile_series
 from .protocol import canonical_hash, derive_seed
-from .select import select_models
+from .select import SIMPLE_MODELS, select_models
 from .store import (copy_rows, load_calendar, load_daily, load_holidays, load_inventory,
                     load_transactions)
 
@@ -150,7 +150,8 @@ def handle_import(conn, job: dict, url: str) -> None:
 
 
 def _build_and_store(conn, ver: dict, tx: pd.DataFrame, res: dq.ValidationResult, aux: dict,
-                     mapping: dict, regrid: bool = False, drop_rows: set[int] | None = None) -> None:
+                     mapping: dict, regrid: bool = False, drop_rows: set[int] | None = None,
+                     not_stockout: dict | None = None) -> None:
     vid = ver["id"]
     clean = tx[~tx["source_row"].isin(res.quarantined_rows | (drop_rows or set()))]
     if "is_cancelled" in clean:   # DQ-11: цуцлагдсан захиалга борлуулалт биш
@@ -160,7 +161,7 @@ def _build_and_store(conn, ver: dict, tx: pd.DataFrame, res: dq.ValidationResult
     date_max = valid_dates.max() if len(valid_dates) else None
     if date_max is None:
         raise JobError("Файлд зөв огноотой мөр алга")
-    daily = grid.build_daily(clean, date_max, aux.get("calendar"), aux.get("inventory"))
+    daily = grid.build_daily(clean, date_max, aux.get("calendar"), aux.get("inventory"), not_stockout)
     smap = _series_map(conn, ver["dataset_id"], daily, _product_names(clean), _product_attr(clean, "product_category"))
     _write_daily(conn, vid, daily, smap)
     if not regrid:
@@ -218,8 +219,19 @@ def handle_regrid(conn, job: dict, url: str) -> None:
                   if r["rule_id"] in ("DQ-01", "DQ-02") and r["source_row"] not in corrected}
     res = dq.ValidationResult(quarantined_rows=quarantine)
     aux = {"calendar": load_calendar(conn, vid), "inventory": load_inventory(conn, vid)}
-    _build_and_store(conn, ver, tx2, res, aux, ver["mapping"], regrid=True, drop_rows=drop)
-    audit(conn, job["created_by"], "regrid_done", "dataset_version", vid, {"excluded_rows": len(drop)})
+    # DQ-12: менежер «нөөц дуусаагүй» гэж үгүйсгэсэн тооцоолсон тасалдал
+    not_stockout: dict = {}
+    for r in conn.execute(
+            "SELECT s.product_id, s.branch_id, i.original_value FROM curated.data_quality_issue i "
+            "JOIN curated.series s ON s.id = i.series_id WHERE i.dataset_version_id = %s "
+            "AND i.rule_id = 'DQ-12' AND i.action = 'rejected'", (vid,)).fetchall():
+        a, _, b = (r["original_value"] or "").partition("/")
+        if a and b:
+            not_stockout.setdefault((r["product_id"], r["branch_id"]), []).append((a, b))
+    _build_and_store(conn, ver, tx2, res, aux, ver["mapping"], regrid=True, drop_rows=drop,
+                     not_stockout=not_stockout)
+    audit(conn, job["created_by"], "regrid_done", "dataset_version", vid,
+          {"excluded_rows": len(drop), "rejected_stockouts": sum(len(v) for v in not_stockout.values())})
 
 
 # ---------------------------------------------------------------------------
@@ -600,7 +612,10 @@ def handle_finalize(conn, job: dict, url: str) -> None:
         rdf = pd.DataFrame(runs, columns=["run_id", "model", "params", "role"])
         rdf["label"] = rdf["model"] + rdf["params"].map(lambda p: json.dumps(p, sort_keys=True) if p else "")
         base_run = int(rdf.loc[rdf.role == "baseline", "run_id"].iloc[0])
-        sel = select_models(metrics, prof, rdf, base_run, proto["selection_level"], proto["selection_metric"])
+        # Сонгосон загварыг ганц суурьтай биш, бүх энгийн аргын хамгийн сайнтай нь харьцуулна (суурь нь эхэнд)
+        bench = [base_run] + [int(r) for r in rdf.loc[rdf.model.isin(SIMPLE_MODELS), "run_id"] if int(r) != base_run]
+        sel = select_models(metrics, prof, rdf, base_run, proto["selection_level"], proto["selection_metric"],
+                            benchmark_run_ids=bench, margin=float(proto.get("selection_margin", 0.0)))
         conn.execute("DELETE FROM experiment.model_selection WHERE experiment_id=%s", (eid,))
         for r in sel.itertuples(index=False):
             conn.execute("INSERT INTO experiment.model_selection (experiment_id, series_id, horizon, run_id, rule, "

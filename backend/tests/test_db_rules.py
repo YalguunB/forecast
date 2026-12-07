@@ -119,4 +119,4 @@ def test_dq_issue_original_value_kept(base):
     _raises(c, "UPDATE curated.data_quality_issue SET original_value='3' WHERE id=%s", (iid,), "immutable")
     _raises(c, "UPDATE curated.data_quality_issue SET rule_id='DQ-02' WHERE id=%s", (iid,))   # дүрмийн дугаар өөрчлөгдөхгүй
     _raises(c, "INSERT INTO curated.data_quality_issue (dataset_version_id, rule_id, severity, message) "
-               "VALUES (%s,'DQ-12','info','m')", (base["vid"],), "check")                           # DQ-01–DQ-11 л
+               "VALUES (%s,'DQ-13','info','m')", (base["vid"],), "check")                           # DQ-01–DQ-12 л

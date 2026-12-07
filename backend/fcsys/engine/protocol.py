@@ -32,6 +32,9 @@ DEFAULT_PROTOCOL: dict = {
     "fallback": {"name": "ma", "params": {"window": 3}},
     "selection_metric": "WAPE",
     "selection_level": "global",      # series | group | global
+    # Нарийн загвар хамгийн сайн энгийн аргаас (ma, naive, snaive) хэдэн хувиар бага алдаатай байж сонгогдох вэ.
+    # 0 = зөвхөн бага байхад хангалттай (тэнцвэл энгийн арга).
+    "selection_margin": 0.0,
     "sample": {"min_length_months": 24, "max_series": 200, "classes": None, "max_zero_share": None,
                "branches": None, "categories": None},
     "seed": 20261025,
@@ -112,6 +115,11 @@ def normalize_protocol(p: dict | None) -> dict:
         errors.append("step_months ≥ 1")
     if out["selection_level"] not in ("series", "group", "global"):
         errors.append("selection_level ∈ {series, group, global}")
+    try:
+        if not 0 <= float(out["selection_margin"]) < 0.5:
+            errors.append("selection_margin ∈ [0, 0.5)")
+    except (TypeError, ValueError):
+        errors.append("selection_margin тоо байх ёстой")
     if out["selection_metric"] not in ("WAPE", "MAE", "RMSE", "MASE", "RMSSE"):
         errors.append("selection_metric ∈ {WAPE, MAE, RMSE, MASE, RMSSE}")
     names = set()
