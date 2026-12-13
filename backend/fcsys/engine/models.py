@@ -1,7 +1,3 @@
-"""гулсах дундаж (суурь загвар), naive, улирлын naive (m = 12), ETS (үндсэн загвар),
-SARIMA, Croston, SBA, хосолсон таамаглал (combo = ETS, ETS+тренд, SARIMA-ийн дундаж).
-Prophet, XGBoost дараагийн үе шатанд ижил интерфейсээр нэмэгдэнэ.
-Цуваа нь сарын эхлэлээр индекслэгдсэн (MS); эхлэл o = мэдэгдэх сүүлийн сар; h = 1..H сар."""
 from __future__ import annotations
 
 import warnings
