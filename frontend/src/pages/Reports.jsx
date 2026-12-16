@@ -92,7 +92,7 @@ export default function Reports({ params }) {
       wapeSel: median(sel.map((s) => s.test?.WAPE?.selected)), wapeBase: median(sel.map((s) => s.test?.WAPE?.baseline)),
       periodErr: median(sel.map((s) => s.test?.SUM_APE?.selected)),
       improved: pairs.length ? pairs.filter((s) => s.test.WAPE.selected < s.test.WAPE.baseline).length / pairs.length : null,
-      byCat: groupBy(sel, (s) => s.category, n),
+      sel, byCat: groupBy(sel, (s) => s.category, n),
       byProduct: groupBy(sel, (s) => productLabel(s), n),
     };
   }, [r, sel]);
@@ -166,88 +166,7 @@ export default function Reports({ params }) {
             <Kpi label={<>Энгийн аргаас сайн <Help k="baseline" /></>} value={pct(agg.improved)} sub="барааны хувь" />
           </div>
 
-          <div className="tiles">
-            <Tile span={8} title={`Сарын борлуулалт ба ${PERIOD_OF[horizon].toLowerCase()} таамаглал`}
-                  note="Цэнхэр: таамаглал. Тасархай шугам: өмнөх өгөгдлийн мөн сар.">
-              <Plot data={[
-                { x: r.history_months, y: agg.hist, name: r.experiment.target === "demand" ? "Өнгөрсөн эрэлт" : "Бодит борлуулалт", type: "bar", marker: { color: GRAY }, hovertemplate: "%{x|%Y.%m}: %{y:,.0f}<extra>Бодит</extra>" },
-                { x: r.forecast_months, y: agg.fc, name: "Таамаглал", type: "bar", marker: { color: SLOTS[0] }, hovertemplate: "%{x|%Y.%m}: %{y:,.0f}<extra>Таамаглал</extra>" },
-                { x: r.forecast_months, y: agg.lyMonths, name: "Өмнөх өгөгдлийн мөн сар", type: "scatter", mode: "lines+markers",
-                  line: { color: INK, width: 2, dash: "dot" }, marker: { size: 8 }, hovertemplate: "%{y:,.0f}<extra>Өмнөх өгөгдлийн мөн сар</extra>" },
-              ]} layout={plotLayout({ height: 320, bargap: 0.25, hovermode: "closest", xaxis: { type: "date", tickformat: "%Y.%m", dtick: "M3", gridcolor: grid },
-                yaxis: { title: { text: `${r.experiment.unit} / сар` }, rangemode: "tozero", gridcolor: grid } })}
-                style={{ width: "100%" }} useResizeHandler config={cfg} />
-            </Tile>
-
-            <Tile span={4} title="Ангиллын эзлэх хувь">
-              <Plot data={[{ type: "pie", hole: 0.6, sort: false, direction: "clockwise",
-                labels: agg.byCat.map((c) => c.key), values: agg.byCat.map((c) => c.fc ?? 0),
-                marker: { colors: agg.byCat.map((c) => catColor[c.key]), line: { color: "#fff", width: 2 } },
-                textinfo: "percent", hovertemplate: "%{label}: %{value:,.0f} (%{percent})<extra></extra>" }]}
-                layout={plotLayout({ height: 320, showlegend: true, legend: { orientation: "h", y: -0.05 }, margin: { l: 8, r: 8, t: 8, b: 8 } })}
-                onClick={(ev) => { const k = ev.points?.[0]?.label; if (k) toggle(cats, setCats, k); }}
-                style={{ width: "100%" }} useResizeHandler config={cfg} />
-            </Tile>
-
-            <Tile span={horizon > 1 || !r.season ? (horizon > 1 ? 4 : 12) : 6} title={`Ангиллаар: ${PERIOD_OF[horizon].toLowerCase()} таамаглал`} note="Саарал: өмнөх өгөгдөл. Дарж шүүнэ.">
-              <Plot data={[
-                { type: "bar", orientation: "h", name: "Өмнөх өгөгдөл", y: [...agg.byCat].reverse().map((c) => c.key), x: [...agg.byCat].reverse().map((c) => c.ly),
-                  marker: { color: GRAY }, hovertemplate: "%{y}: %{x:,.0f}<extra>Өмнөх өгөгдөл</extra>" },
-                { type: "bar", orientation: "h", name: "Таамаглал", y: [...agg.byCat].reverse().map((c) => c.key), x: [...agg.byCat].reverse().map((c) => c.fc),
-                  marker: { color: [...agg.byCat].reverse().map((c) => catColor[c.key]) }, hovertemplate: "%{y}: %{x:,.0f}<extra>Таамаглал</extra>" },
-              ]} layout={plotLayout({ height: Math.max(260, agg.byCat.length * 46 + 70), barmode: "group", bargap: 0.3, bargroupgap: 0.08, hovermode: "closest",
-                margin: { l: 110, r: 12, t: 8, b: 40 }, yaxis: { automargin: true }, xaxis: { rangemode: "tozero", gridcolor: grid } })}
-                onClick={(ev) => { const k = ev.points?.[0]?.y; if (k) toggle(cats, setCats, k); }} style={{ width: "100%" }} useResizeHandler config={cfg} />
-            </Tile>
-
-            {horizon === 1 && r.season && (
-              <Tile span={6} title="Он, сараар" note="Бараан өнгө: их борлуулалт.">
-                <Plot data={[{ type: "heatmap", z: r.season.z, x: MONTHS, y: r.season.rows.map(String),
-                  colorscale: [[0, "#e4ecf5"], [0.5, "#86a6cb"], [1, "#2f5687"]], xgap: 2, ygap: 2,
-                  hovertemplate: "%{y} оны %{x}-р сар: %{z:,.0f}<extra></extra>", colorbar: { thickness: 10 } }]}
-                  layout={plotLayout({ height: Math.max(260, r.season.rows.length * 34 + 90), yaxis: { autorange: "reversed", type: "category" }, xaxis: { title: { text: "сар" }, type: "category" }, hovermode: "closest" })}
-                  style={{ width: "100%" }} useResizeHandler config={cfg} />
-              </Tile>
-            )}
-
-            {horizon > 1 && (
-              <Tile span={8} title="Сар бүрийн таамаглал ангиллаар">
-                <Plot data={agg.byCat.map((c) => ({ type: "bar", name: c.key, x: r.forecast_months, y: c.months, marker: { color: catColor[c.key], line: { color: "#fff", width: 1 } },
-                  hovertemplate: `${c.key}: %{y:,.0f}<extra></extra>` }))}
-                  layout={plotLayout({ height: 320, barmode: "stack", bargap: 0.3, hovermode: "x unified", xaxis: { type: "date", tickformat: "%Y.%m", dtick: "M1", gridcolor: grid },
-                    yaxis: { title: { text: r.experiment.unit }, rangemode: "tozero", gridcolor: grid } })}
-                  style={{ width: "100%" }} useResizeHandler config={cfg} />
-              </Tile>
-            )}
-
-            <Tile span={7} title="Хамгийн их таамагласан 15 бараа" note="Саарал: өмнөх өгөгдөл. Дарж шүүнэ.">
-              <TopProducts rows={agg.byProduct} catColor={catColor} onPick={(p) => toggle(products, setProducts, p)} picked={products} />
-            </Tile>
-            <div className="tile-stack s-5">
-              <Tile title="Хамгийн их өөрчлөгдөх бараа" note="Өмнөх өгөгдлийн мөн үетэй харьцуулсан. Дарж шүүнэ.">
-                <Movers rows={agg.byProduct} onPick={(p) => toggle(products, setProducts, p)} />
-              </Tile>
-              <Tile title="Барааны найдвартай байдал" note="Бараа бүрийн сарын алдаагаар ангилсан.">
-                <Reliability rows={sel} />
-              </Tile>
-            </div>
-
-
-
-            {horizon > 1 && r.season && (
-              <Tile span={6} title="Он, сараар" note="Бараан өнгө: их борлуулалт.">
-                <Plot data={[{ type: "heatmap", z: r.season.z, x: MONTHS, y: r.season.rows.map(String),
-                  colorscale: [[0, "#e4ecf5"], [0.5, "#86a6cb"], [1, "#2f5687"]], xgap: 2, ygap: 2,
-                  hovertemplate: "%{y} оны %{x}-р сар: %{z:,.0f}<extra></extra>", colorbar: { thickness: 10 } }]}
-                  layout={plotLayout({ height: Math.max(260, r.season.rows.length * 34 + 90), yaxis: { autorange: "reversed", type: "category" }, xaxis: { title: { text: "сар" }, type: "category" }, hovermode: "closest" })}
-                  style={{ width: "100%" }} useResizeHandler config={cfg} />
-              </Tile>
-            )}
-
-            <Tile span={horizon > 1 && r.season ? 6 : 12} title={<>Аргуудын сарын алдаа <Help k="WAPE" /></>} note="Бага нь сайн.">
-              <MethodBars validation={r.validation} wide={!(horizon > 1 && r.season)} />
-            </Tile>
-          </div>
+          <BigChart charts={chartsFor({ r, agg, horizon, catColor, cats, setCats, products, setProducts, toggle })} />
 
           <div className="tabs" role="tablist" style={{ marginTop: "1.5rem" }}>
             {[["category", "Ангиллаар"], ["product", "Бараагаар"], ["series", "Бараа, салбараар"]].map(([k, l]) => (
@@ -276,6 +195,90 @@ export default function Reports({ params }) {
         </>
       )}
     </div>
+  );
+}
+
+// Тайлангийн графикууд: нэг том самбарт нэг нь харагдаж, бусдыг нь дээрх сонголтоос солино
+function chartsFor({ r, agg, horizon, catColor, cats, setCats, products, setProducts, toggle }) {
+  const H = 440;
+  const seasonPlot = r.season && (
+    <Plot data={[{ type: "heatmap", z: r.season.z, x: MONTHS, y: r.season.rows.map(String),
+      colorscale: [[0, "#e4ecf5"], [0.5, "#86a6cb"], [1, "#2f5687"]], xgap: 2, ygap: 2,
+      hovertemplate: "%{y} оны %{x}-р сар: %{z:,.0f}<extra></extra>", colorbar: { thickness: 10 } }]}
+      layout={plotLayout({ height: Math.max(H, r.season.rows.length * 34 + 90), yaxis: { autorange: "reversed", type: "category" }, xaxis: { title: { text: "сар" }, type: "category" }, hovermode: "closest" })}
+      style={{ width: "100%" }} useResizeHandler config={cfg} />
+  );
+  const list = [
+    { key: "trend", label: `Сарын борлуулалт ба ${PERIOD_OF[horizon].toLowerCase()} таамаглал`, note: "Цэнхэр: таамаглал. Тасархай шугам: өмнөх өгөгдлийн мөн сар.",
+      plot: (
+        <Plot data={[
+          { x: r.history_months, y: agg.hist, name: r.experiment.target === "demand" ? "Өнгөрсөн эрэлт" : "Бодит борлуулалт", type: "bar", marker: { color: GRAY }, hovertemplate: "%{x|%Y.%m}: %{y:,.0f}<extra>Бодит</extra>" },
+          { x: r.forecast_months, y: agg.fc, name: "Таамаглал", type: "bar", marker: { color: SLOTS[0] }, hovertemplate: "%{x|%Y.%m}: %{y:,.0f}<extra>Таамаглал</extra>" },
+          { x: r.forecast_months, y: agg.lyMonths, name: "Өмнөх өгөгдлийн мөн сар", type: "scatter", mode: "lines+markers",
+            line: { color: INK, width: 2, dash: "dot" }, marker: { size: 8 }, hovertemplate: "%{y:,.0f}<extra>Өмнөх өгөгдлийн мөн сар</extra>" },
+        ]} layout={plotLayout({ height: H, bargap: 0.25, hovermode: "closest", xaxis: { type: "date", tickformat: "%Y.%m", dtick: "M3", gridcolor: grid },
+          yaxis: { title: { text: `${r.experiment.unit} / сар` }, rangemode: "tozero", gridcolor: grid } })}
+          style={{ width: "100%" }} useResizeHandler config={cfg} />
+      ) },
+    horizon > 1 && { key: "stack", label: "Сар бүрийн таамаглал ангиллаар",
+      plot: (
+        <Plot data={agg.byCat.map((c) => ({ type: "bar", name: c.key, x: r.forecast_months, y: c.months, marker: { color: catColor[c.key], line: { color: "#fff", width: 1 } },
+          hovertemplate: `${c.key}: %{y:,.0f}<extra></extra>` }))}
+          layout={plotLayout({ height: H, barmode: "stack", bargap: 0.3, hovermode: "x unified", xaxis: { type: "date", tickformat: "%Y.%m", dtick: "M1", gridcolor: grid },
+            yaxis: { title: { text: r.experiment.unit }, rangemode: "tozero", gridcolor: grid } })}
+          style={{ width: "100%" }} useResizeHandler config={cfg} />
+      ) },
+    { key: "share", label: "Ангиллын эзлэх хувь", note: "Ангилал дээр дарж шүүнэ.",
+      plot: (
+        <Plot data={[{ type: "pie", hole: 0.6, sort: false, direction: "clockwise",
+          labels: agg.byCat.map((c) => c.key), values: agg.byCat.map((c) => c.fc ?? 0),
+          marker: { colors: agg.byCat.map((c) => catColor[c.key]), line: { color: "#fff", width: 2 } },
+          textinfo: "percent", hovertemplate: "%{label}: %{value:,.0f} (%{percent})<extra></extra>" }]}
+          layout={plotLayout({ height: H, showlegend: true, legend: { orientation: "v", x: 1, y: 0.5 }, margin: { l: 8, r: 8, t: 8, b: 8 } })}
+          onClick={(ev) => { const k = ev.points?.[0]?.label; if (k) toggle(cats, setCats, k); }}
+          style={{ width: "100%" }} useResizeHandler config={cfg} />
+      ) },
+    { key: "category", label: `Ангиллаар: ${PERIOD_OF[horizon].toLowerCase()} таамаглал`, note: "Саарал: өмнөх өгөгдөл. Дарж шүүнэ.",
+      plot: (
+        <Plot data={[
+          { type: "bar", orientation: "h", name: "Өмнөх өгөгдөл", y: [...agg.byCat].reverse().map((c) => c.key), x: [...agg.byCat].reverse().map((c) => c.ly),
+            marker: { color: GRAY }, hovertemplate: "%{y}: %{x:,.0f}<extra>Өмнөх өгөгдөл</extra>" },
+          { type: "bar", orientation: "h", name: "Таамаглал", y: [...agg.byCat].reverse().map((c) => c.key), x: [...agg.byCat].reverse().map((c) => c.fc),
+            marker: { color: [...agg.byCat].reverse().map((c) => catColor[c.key]) }, hovertemplate: "%{y}: %{x:,.0f}<extra>Таамаглал</extra>" },
+        ]} layout={plotLayout({ height: Math.max(H, agg.byCat.length * 46 + 70), barmode: "group", bargap: 0.3, bargroupgap: 0.08, hovermode: "closest",
+          margin: { l: 110, r: 12, t: 8, b: 40 }, yaxis: { automargin: true }, xaxis: { rangemode: "tozero", gridcolor: grid } })}
+          onClick={(ev) => { const k = ev.points?.[0]?.y; if (k) toggle(cats, setCats, k); }} style={{ width: "100%" }} useResizeHandler config={cfg} />
+      ) },
+    { key: "top", label: "Хамгийн их таамагласан 15 бараа", note: "Саарал: өмнөх өгөгдөл. Дарж шүүнэ.",
+      plot: <TopProducts rows={agg.byProduct} catColor={catColor} onPick={(p) => toggle(products, setProducts, p)} picked={products} height={H} /> },
+    { key: "movers", label: "Хамгийн их өөрчлөгдөх бараа", note: "Өмнөх өгөгдлийн мөн үетэй харьцуулсан. Дарж шүүнэ.",
+      plot: <Movers rows={agg.byProduct} onPick={(p) => toggle(products, setProducts, p)} height={H} /> },
+    { key: "reliability", label: "Барааны найдвартай байдал", note: "Бараа бүрийн сарын алдаагаар ангилсан.",
+      plot: <div className="big-rel"><Reliability rows={agg.sel} /></div> },
+    r.season && { key: "season", label: "Он, сараар", note: "Бараан өнгө: их борлуулалт.", plot: seasonPlot },
+    { key: "methods", label: "Аргуудын сарын алдаа", note: "Бага нь сайн.", help: "WAPE",
+      plot: <MethodBars validation={r.validation} wide height={H} /> },
+  ];
+  return list.filter(Boolean);
+}
+
+function BigChart({ charts }) {
+  const read = () => { try { return localStorage.getItem("reports.chart"); } catch { return null; } };
+  const [key, setKey] = useState(read);
+  const cur = charts.find((c) => c.key === key) || charts[0];
+  const pick = (k) => { setKey(k); try { localStorage.setItem("reports.chart", k); } catch { /* хадгалах боломжгүй */ } };
+  return (
+    <section className="tile big-chart">
+      <div className="big-chart-head">
+        <label htmlFor="chart-pick" className="sr-only">График сонгох</label>
+        <select id="chart-pick" value={cur.key} onChange={(e) => pick(e.target.value)}>
+          {charts.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+        </select>
+        {cur.help && <Help k={cur.help} />}
+        {cur.note && <span className="small muted">{cur.note}</span>}
+      </div>
+      {cur.plot}
+    </section>
   );
 }
 
@@ -309,17 +312,7 @@ function Kpi({ label, value, sub }) {
   return <div className="kpi"><span className="kpi-label">{label}</span><b>{value}</b><span className="kpi-sub">{sub}</span></div>;
 }
 
-function Tile({ title, note, span, children }) {
-  return (
-    <section className={`tile ${span ? `s-${span}` : ""}`}>
-      <h3>{title}</h3>
-      {children}
-      {note && <p className="small muted" style={{ margin: "0.25rem 0 0" }}>{note}</p>}
-    </section>
-  );
-}
-
-function TopProducts({ rows, catColor, onPick, picked }) {
+function TopProducts({ rows, catColor, onPick, picked, height = 320 }) {
   const top = rows.slice(0, 15).reverse();
   const op = (p) => (!picked.length || picked.includes(p) ? 1 : 0.35);
   return (
@@ -329,20 +322,20 @@ function TopProducts({ rows, catColor, onPick, picked }) {
       { type: "bar", orientation: "h", name: "Таамаглал", y: top.map((g) => g.key), x: top.map((g) => g.fc),
         marker: { color: top.map((g) => catColor[[...g.cats][0]] || SLOTS[0]), opacity: top.map((g) => op(g.key)) },
         customdata: top.map((g) => [...g.cats].join(", ")), hovertemplate: "%{y} (%{customdata}): %{x:,.0f}<extra>Таамаглал</extra>" },
-    ]} layout={plotLayout({ height: Math.max(320, top.length * 30 + 70), barmode: "group", bargap: 0.3, bargroupgap: 0.06, hovermode: "closest",
+    ]} layout={plotLayout({ height: Math.max(height, top.length * 30 + 70), barmode: "group", bargap: 0.3, bargroupgap: 0.06, hovermode: "closest",
       margin: { l: 120, r: 12, t: 8, b: 40 }, yaxis: { automargin: true }, xaxis: { rangemode: "tozero", gridcolor: grid } })}
       onClick={(ev) => ev.points?.[0] && onPick(ev.points[0].y)} style={{ width: "100%" }} useResizeHandler config={cfg} />
   );
 }
 
-function MethodBars({ validation, wide }) {
+function MethodBars({ validation, wide, height = 280 }) {
   const labels = (v) => (MODEL_LABELS[v.model] || v.model) + (v.model === "ets" && v.params?.trend ? " (өсөлттэй)" : "");
   const keys = [...new Set(validation.map(labels))].reverse();
   return (
     <Plot data={HORIZONS.map(([h, l], i) => ({
       type: "bar", orientation: "h", name: l, y: keys, x: keys.map((k) => validation.find((v) => labels(v) === k && v.horizon === h)?.wape),
       marker: { color: SLOTS[i] }, hovertemplate: `%{y}, ${l}: %{x:.1%}<extra></extra>`,
-    }))} layout={plotLayout({ height: Math.max(280, keys.length * (wide ? 30 : 40) + 70), barmode: "group", bargap: 0.25, bargroupgap: 0.06, hovermode: "closest",
+    }))} layout={plotLayout({ height: Math.max(height, keys.length * (wide ? 30 : 40) + 70), barmode: "group", bargap: 0.25, bargroupgap: 0.06, hovermode: "closest",
       margin: { l: 150, r: 12, t: 30, b: 30 }, legend: { orientation: "h", x: 0, y: 1.08, xanchor: "left" },
       xaxis: { tickformat: ".0%", rangemode: "tozero", gridcolor: grid }, yaxis: { automargin: true } })}
       style={{ width: "100%" }} useResizeHandler config={cfg} />
@@ -350,7 +343,7 @@ function MethodBars({ validation, wide }) {
 }
 
 // Өмнөх өгөгдлийн мөн үеэс хамгийн их өсөх 5, буурах 5 бараа (хувиар)
-function Movers({ rows, onPick }) {
+function Movers({ rows, onPick, height = 220 }) {
   const ok = rows.filter((g) => g.change !== null && g.ly > 0);
   const up = [...ok].sort((a, b) => b.change - a.change).slice(0, 5).filter((g) => g.change > 0);
   const down = [...ok].sort((a, b) => a.change - b.change).slice(0, 5).filter((g) => g.change < 0);
@@ -364,7 +357,7 @@ function Movers({ rows, onPick }) {
     <Plot data={[{ type: "bar", orientation: "h", y: rev.map((g) => `${g.key}  ${pctTxt(g.change)}`), x: rev.map((g) => g.change),
       marker: { color: rev.map((g) => (g.change >= 0 ? okC : badC)) }, customdata: rev.map((g) => g.key),
       hovertemplate: "%{y}<extra></extra>" }]}
-      layout={plotLayout({ height: Math.max(220, list.length * 26 + 50), margin: { l: 120, r: 16, t: 8, b: 24 }, showlegend: false, hovermode: "closest",
+      layout={plotLayout({ height: Math.max(height, list.length * 26 + 50), margin: { l: 120, r: 16, t: 8, b: 24 }, showlegend: false, hovermode: "closest",
         xaxis: { tickformat: ".0%", zeroline: true, zerolinecolor: "rgba(128,140,150,0.6)", gridcolor: grid }, yaxis: { automargin: true } })}
       onClick={(ev) => ev.points?.[0] && onPick(ev.points[0].customdata)} style={{ width: "100%" }} useResizeHandler config={cfg} />
   );
